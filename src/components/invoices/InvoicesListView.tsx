@@ -17,6 +17,7 @@ import {
 import type { InvoiceRecord, InvoiceStatus } from "../../db/database";
 import { formatPaise } from "../../lib/gst/money";
 import { downloadInvoicePdf, shareInvoicePdf } from "../../lib/pdf/generatePdf";
+import { type Language, translations } from "../../lib/i18n";
 
 interface Props {
   invoices: InvoiceRecord[];
@@ -28,6 +29,7 @@ interface Props {
   onCancelInvoice: (id: string) => void;
   onMarkPaid: (id: string) => void;
   onExportBackup: () => void;
+  lang?: Language;
 }
 
 export const InvoicesListView: React.FC<Props> = ({
@@ -40,7 +42,9 @@ export const InvoicesListView: React.FC<Props> = ({
   onCancelInvoice,
   onMarkPaid,
   onExportBackup,
+  lang = "en",
 }) => {
+  const t = translations[lang];
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | InvoiceStatus>("all");
 
@@ -90,20 +94,20 @@ export const InvoicesListView: React.FC<Props> = ({
       {/* Header & Search Bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="font-serif text-xl sm:text-2xl font-medium text-[#1D1C1A] dark:text-[#EDEAE2]">
-            Invoices
+          <h1 className="font-serif text-xl sm:text-2xl font-medium text-[#18181B] dark:text-[#F4F4F5]">
+            {t.navInvoices}
           </h1>
-          <p className="text-xs sm:text-sm text-[#6A665E] dark:text-[#A29D92]">
-            {invoices.length} recorded {invoices.length === 1 ? "invoice" : "invoices"}
+          <p className="text-xs sm:text-sm text-[#71717A] dark:text-[#A1A1AA]">
+            {invoices.length} {lang === "hi" ? "दर्ज बिल" : `recorded ${invoices.length === 1 ? "invoice" : "invoices"}`}
           </p>
         </div>
 
         <button
           onClick={onNewInvoice}
-          className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#2E6B57] hover:bg-[#255746] dark:bg-[#7CC4A6] text-white dark:text-[#151613] text-sm font-semibold shadow-2xs transition-all cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#2E6B57] hover:bg-[#245746] dark:bg-[#52B788] dark:hover:bg-[#409c73] text-white dark:text-[#0F1011] text-sm font-semibold shadow-2xs transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>New Invoice</span>
+          <span>{t.newInvoice}</span>
         </button>
       </div>
 

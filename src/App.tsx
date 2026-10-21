@@ -36,15 +36,22 @@ import {
   type Item,
   type InvoiceRecord,
 } from "./db/database";
+import { type Language, getSavedLanguage, saveLanguage } from "./lib/i18n";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>("landing");
+  const [lang, setLang] = useState<Language>(() => getSavedLanguage());
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
       return localStorage.getItem("invoicely_theme") === "dark";
     }
     return false;
   });
+
+  const handleSetLang = (newLang: Language) => {
+    setLang(newLang);
+    saveLanguage(newLang);
+  };
 
   // DB State
   const [profile, setProfile] = useState<BusinessProfile>(DEFAULT_BUSINESS_PROFILE);
@@ -268,6 +275,8 @@ export default function App() {
         onNewInvoice={handleNewInvoice}
         darkMode={darkMode}
         setDarkMode={setDarkMode}
+        lang={lang}
+        setLang={handleSetLang}
       />
 
       {/* Main Content Area */}
@@ -276,6 +285,9 @@ export default function App() {
           <LandingView
             onStartInvoice={handleNewInvoice}
             onOpenSeoTopic={handleOpenSeoTopic}
+            lang={lang}
+            onToggleLang={() => handleSetLang(lang === "en" ? "hi" : "en")}
+            onSetLang={handleSetLang}
           />
         )}
 
@@ -290,6 +302,7 @@ export default function App() {
             onCancelInvoice={(id) => handleCancelInvoice(id, "Cancelled by user")}
             onMarkPaid={handleMarkPaid}
             onExportBackup={handleExportBackup}
+            lang={lang}
           />
         )}
 
@@ -303,6 +316,7 @@ export default function App() {
             onSaveDraft={handleSaveDraft}
             onFinalize={handleFinalize}
             onCancelDraft={() => setActiveTab("invoices")}
+            lang={lang}
           />
         )}
 
@@ -311,6 +325,7 @@ export default function App() {
             invoice={finalizedInvoice}
             onBackToInvoices={() => setActiveTab("invoices")}
             onCreateAnother={handleNewInvoice}
+            lang={lang}
           />
         )}
 
@@ -385,6 +400,8 @@ export default function App() {
           onNewInvoice={handleNewInvoice}
           darkMode={darkMode}
           setDarkMode={setDarkMode}
+          lang={lang}
+          setLang={handleSetLang}
         />
       )}
     </div>

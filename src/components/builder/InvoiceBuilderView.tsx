@@ -7,7 +7,6 @@ import {
   AlertCircle,
   Building2,
   User,
-  CreditCard,
   FileSpreadsheet,
   Check,
   Eye,
@@ -16,7 +15,8 @@ import {
   Edit3,
   Sparkles,
   ArrowLeft,
-  Sliders,
+  QrCode,
+  ShieldCheck,
 } from "lucide-react";
 import type {
   BusinessProfile,
@@ -49,6 +49,7 @@ import { formatPaise, rupeesToPaise } from "../../lib/gst/money";
 import { getFinancialYear } from "../../lib/gst/numbering";
 import { buildUpiPayUrl, generateUpiQrDataUrl } from "../../lib/upi";
 import { InvoiceA4Preview } from "../invoice/InvoiceA4Preview";
+import { type Language, translations } from "../../lib/i18n";
 
 interface Props {
   initialInvoice?: InvoiceRecord;
@@ -59,6 +60,7 @@ interface Props {
   onSaveDraft: (invoice: InvoiceRecord) => Promise<void>;
   onFinalize: (invoice: InvoiceRecord) => void;
   onCancelDraft: () => void;
+  lang?: Language;
 }
 
 export const InvoiceBuilderView: React.FC<Props> = ({
@@ -70,7 +72,10 @@ export const InvoiceBuilderView: React.FC<Props> = ({
   onSaveDraft,
   onFinalize,
   onCancelDraft,
+  lang = "en",
 }) => {
+  const t = translations[lang];
+
   // Mobile tab: "form" vs "preview"
   const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
 
@@ -262,21 +267,22 @@ export const InvoiceBuilderView: React.FC<Props> = ({
     advancePaise,
   ]);
 
-  // Construct draft invoice record
+  // Unified Draft representation
   const currentInvoiceDraft: InvoiceRecord = useMemo(() => {
-    const fy = getFinancialYear(issueDate);
     return {
-      id: initialInvoice?.id || `inv-${Date.now()}`,
+      id: initialInvoice?.id || `draft-${Date.now()}`,
       status: initialInvoice?.status || "draft",
-      number: initialInvoice?.number,
       docType: computed.documentType,
-      financialYear: fy,
+      taxType: computed.taxType,
+      number: initialInvoice?.number,
+      sequenceNumber: initialInvoice?.sequenceNumber,
+      financialYear: initialInvoice?.financialYear || getFinancialYear(new Date(issueDate)),
       issueDate,
       dueDate: dueDate || undefined,
       paymentTerms,
       sellerSnapshot: sellerProfile,
       customerSnapshot: {
-        id: initialInvoice?.customerSnapshot?.id || `cust-${Date.now()}`,
+        id: initialInvoice?.customerSnapshot?.id || "temp-cust",
         name: customerName,
         isBusiness: isBusinessCustomer,
         gstin: customerGstin || undefined,
@@ -289,7 +295,6 @@ export const InvoiceBuilderView: React.FC<Props> = ({
         createdAt: new Date().toISOString(),
       },
       placeOfSupplyStateCode,
-      taxType: computed.taxType,
       pricesIncludeTax,
       roundOffEnabled,
       lines: computed.lines.map((l) => ({
@@ -400,40 +405,6 @@ export const InvoiceBuilderView: React.FC<Props> = ({
     };
   }, [currentInvoiceDraft, initialInvoice?.status, onSaveDraft]);
 
-  // Validation warnings
-  const gstinValidation = useMemo(() => {
-    if (!customerGstin) return null;
-    return validateGstin(customerGstin);
-  }, [customerGstin]);
-
-  const isUnregisteredAbove50k = useMemo(() => {
-    const isUnregisteredCustomer = !isBusinessCustomer || !customerGstin;
-    const isOver50k = computed.totals.grandTotalPaise > 5000000;
-    const hasAddress = customerName && customerAddress && customerStateCode;
-    return isOver50k && isUnregisteredCustomer && !hasAddress;
-  }, [
-    isBusinessCustomer,
-    customerGstin,
-    computed.totals.grandTotalPaise,
-    customerName,
-    customerAddress,
-    customerStateCode,
-  ]);
-
-  const posGstinMismatch = useMemo(() => {
-    if (isBusinessCustomer && customerGstin && gstinValidation?.isValidFormat) {
-      const gstinState = customerGstin.slice(0, 2);
-      if (gstinState !== placeOfSupplyStateCode) {
-        return {
-          gstinState: getStateName(gstinState),
-          posState: getStateName(placeOfSupplyStateCode),
-        };
-      }
-    }
-    return null;
-  }, [isBusinessCustomer, customerGstin, gstinValidation, placeOfSupplyStateCode]);
-
-  // Line item manipulation
   const addLine = () => {
     setLines((prev) => [
       ...prev,
@@ -465,33 +436,52 @@ export const InvoiceBuilderView: React.FC<Props> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto py-4 sm:py-8 px-3 sm:px-6 pb-36">
+    <div className="max-w-7xl mx-auto py-4 sm:py-6 px-3 sm:px-6 pb-36">
       {/* Top Header & Breadcrumbs */}
       <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#E4E4E7] dark:border-[#27272A]">
         <div className="flex items-center gap-2">
           <button
             onClick={onCancelDraft}
             className="p-1.5 rounded-full hover:bg-[#F4EFE6] dark:hover:bg-[#27272A] text-[#71717A] dark:text-[#A1A1AA] cursor-pointer"
-            title="Back to Invoices"
+            title={t.back}
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
             <h1 className="font-serif text-lg sm:text-xl font-medium tracking-tight text-[#18181B] dark:text-[#F4F4F5]">
-              {initialInvoice?.number ? `Edit ${initialInvoice.number}` : "Create Invoice"}
+              {initialInvoice?.number
+                ? `${lang === "hi" ? "बदलें" : "Edit"} ${initialInvoice.number}`
+                : t.newInvoice}
             </h1>
-            <p className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Autosaves locally to your device
+            <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+              {lang === "hi"
+                ? "आपके डिवाइस पर तुरंत ऑटो-सेव होता है"
+                : "Autosaves locally to your device"}
             </p>
           </div>
         </div>
 
         <button
           onClick={onCancelDraft}
-          className="text-xs font-medium text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F4F4F5] px-3 py-1.5 rounded-full border border-[#E4E4E7] dark:border-[#27272A] cursor-pointer"
+          className="text-xs sm:text-sm font-medium text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F4F4F5] px-3.5 py-1.5 rounded-full border border-[#E4E4E7] dark:border-[#27272A] cursor-pointer"
         >
-          Close
+          {t.close}
         </button>
+      </div>
+
+      {/* 3-Step Guidance Pill Bar for Non-Tech Users */}
+      <div className="p-3 mb-5 rounded-2xl bg-white dark:bg-[#18191B] border border-[#E4E4E7] dark:border-[#27272A] shadow-2xs">
+        <div className="grid grid-cols-3 gap-2 text-center text-xs sm:text-sm">
+          <div className="p-2 rounded-xl bg-[#EAF3EF] dark:bg-[#1B2E24] text-[#2E6B57] dark:text-[#52B788] font-semibold border border-[#2E6B57]/15">
+            <span className="block truncate">{t.step1Seller}</span>
+          </div>
+          <div className="p-2 rounded-xl bg-[#FAF8F5] dark:bg-[#202124] text-[#71717A] dark:text-[#A1A1AA] font-medium border border-[#E4E4E7]/60">
+            <span className="block truncate">{t.step2Customer}</span>
+          </div>
+          <div className="p-2 rounded-xl bg-[#FAF8F5] dark:bg-[#202124] text-[#71717A] dark:text-[#A1A1AA] font-medium border border-[#E4E4E7]/60">
+            <span className="block truncate">{t.step3Items}</span>
+          </div>
+        </div>
       </div>
 
       {/* Mobile-First Segmented Switcher (Visible on mobile/tablet) */}
@@ -499,77 +489,83 @@ export const InvoiceBuilderView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setMobileTab("form")}
-          className={`flex-1 py-1.5 rounded-full text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 py-2 rounded-full text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             mobileTab === "form"
               ? "bg-white dark:bg-[#27272A] text-[#2E6B57] dark:text-[#52B788] shadow-2xs font-semibold"
               : "text-[#71717A] dark:text-[#A1A1AA]"
           }`}
         >
-          <Edit3 className="w-3.5 h-3.5" />
-          <span>Edit Form</span>
+          <Edit3 className="w-4 h-4" />
+          <span>{lang === "hi" ? "फॉर्म भरें" : "Edit Form"}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setMobileTab("preview")}
-          className={`flex-1 py-1.5 rounded-full text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 py-2 rounded-full text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             mobileTab === "preview"
               ? "bg-white dark:bg-[#27272A] text-[#2E6B57] dark:text-[#52B788] shadow-2xs font-semibold"
               : "text-[#71717A] dark:text-[#A1A1AA]"
           }`}
         >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Live A4 Preview</span>
+          <Eye className="w-4 h-4" />
+          <span>{t.previewBill}</span>
         </button>
       </div>
 
-      {/* Desktop Grid Layout / Mobile Conditional Tab */}
+      {/* Main Grid Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Form Column (Left - 7 cols on desktop; shown on mobile if mobileTab === 'form') */}
+        {/* Form Column (Left - 7 cols on desktop) */}
         <div
-          className={`lg:col-span-7 space-y-5 max-w-2xl ${
+          className={`lg:col-span-7 space-y-6 max-w-2xl ${
             mobileTab === "preview" ? "hidden lg:block" : "block"
           }`}
         >
           {/* 1. From (Your Business) Card */}
-          <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#1E1F1B] border border-[#E4DFD3] dark:border-[#2E2F2A] shadow-2xs space-y-4">
+          <section className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#18191B] border border-[#E4E4E7] dark:border-[#27272A] shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[#2E6B57] dark:text-[#7CC4A6]" />
-                <h2 className="font-semibold text-xs uppercase tracking-wider text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  From (Your Business)
-                </h2>
+                <Building2 className="w-5 h-5 text-[#2E6B57] dark:text-[#52B788]" />
+                <div>
+                  <h2 className="font-semibold text-sm sm:text-base text-[#18181B] dark:text-[#F4F4F5]">
+                    {t.step1Seller}
+                  </h2>
+                  <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                    {t.step1SellerHelper}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setExpandSellerDetails(!expandSellerDetails)}
-                className="text-xs text-[#2E6B57] dark:text-[#7CC4A6] hover:underline flex items-center gap-1 font-semibold"
+                className="text-xs sm:text-sm text-[#2E6B57] dark:text-[#52B788] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
               >
-                <span>{expandSellerDetails ? "Fold details" : "Edit details"}</span>
+                <span>{expandSellerDetails ? (lang === "hi" ? "छुपाएं" : "Fold") : (lang === "hi" ? "बदलें" : "Edit")}</span>
                 {expandSellerDetails ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
+                  <ChevronUp className="w-4 h-4" />
                 ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  <ChevronDown className="w-4 h-4" />
                 )}
               </button>
             </div>
 
             {/* Quick Summary when folded */}
             {!expandSellerDetails && (
-              <div className="text-xs text-[#6A665E] dark:text-[#A29D92] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-[#F5F2EB] dark:bg-[#252622] p-3 rounded-xl">
+              <div className="text-sm text-[#71717A] dark:text-[#A1A1AA] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-[#FAF8F5] dark:bg-[#202124] p-3.5 rounded-xl border border-[#E4E4E7]/60">
                 <div>
-                  <p className="font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                    {sellerProfile.name || "Business name not set"}
+                  <p className="font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                    {sellerProfile.name || (lang === "hi" ? "नाम दर्ज नहीं है" : "Business name not set")}
                   </p>
-                  <p className="text-[11px]">
+                  <p className="text-xs">
                     {sellerProfile.supplierMode === "regular"
-                      ? `GST Registered (${sellerProfile.gstin || "No GSTIN"})`
+                      ? `${lang === "hi" ? "जीएसटी रजिस्टर्ड" : "GST Registered"} (${sellerProfile.gstin || "No GSTIN"})`
                       : sellerProfile.supplierMode === "composition"
-                      ? "Composition Scheme (No GST charged)"
-                      : "Not registered under GST"}
+                      ? (lang === "hi" ? "कंपोजीशन स्कीम" : "Composition Scheme")
+                      : (lang === "hi" ? "बिना जीएसटी" : "Not registered under GST")}
+                    {sellerProfile.upiId && ` • UPI: ${sellerProfile.upiId}`}
                   </p>
                 </div>
-                <span className="text-[11px] font-mono bg-white dark:bg-[#1E1F1B] px-2 py-0.5 rounded border border-[#E4DFD3] dark:border-[#2E2F2A]">
+                <span className="text-xs font-mono bg-white dark:bg-[#18191B] px-2.5 py-1 rounded border border-[#E4E4E7] dark:border-[#27272A]">
                   State: {getStateName(sellerProfile.stateCode || "29")}
                 </span>
               </div>
@@ -577,10 +573,10 @@ export const InvoiceBuilderView: React.FC<Props> = ({
 
             {/* Expanded fields */}
             {expandSellerDetails && (
-              <div className="space-y-4 pt-2 border-t border-[#E4DFD3]/60 dark:border-[#2E2F2A]/60">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                    Business / Freelancer Name *
+              <div className="space-y-4 pt-2 border-t border-[#E4E4E7]/60 dark:border-[#27272A]/60">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                    {t.businessNameLabel}
                   </label>
                   <input
                     type="text"
@@ -590,20 +586,20 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                       setSellerProfile(updated);
                       onSaveProfile({ name: e.target.value });
                     }}
-                    placeholder="e.g. Harsh Freelance Studio"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2] focus:outline-none focus:ring-2 focus:ring-[#2E6B57]/30"
+                    placeholder={t.businessNamePlaceholder}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5] focus:outline-none focus:ring-2 focus:ring-[#2E6B57]/30"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                    Are you registered for GST? *
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                    {t.businessModeLabel}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {[
-                      { id: "regular", label: "Yes (Normal)", desc: "Charges GST" },
-                      { id: "composition", label: "Composition", desc: "No tax on bill" },
-                      { id: "unregistered", label: "Not Registered", desc: "Below threshold" },
+                      { id: "regular", label: t.modeRegular, desc: t.modeRegularHelp },
+                      { id: "composition", label: t.modeComposition, desc: t.modeCompositionHelp },
+                      { id: "unregistered", label: t.modeUnregistered, desc: t.modeUnregisteredHelp },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -616,16 +612,16 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                           setSellerProfile(updated);
                           onSaveProfile({ supplierMode: opt.id as SupplierMode });
                         }}
-                        className={`p-2.5 rounded-xl border text-left transition-all ${
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                           sellerProfile.supplierMode === opt.id
-                            ? "border-[#2E6B57] dark:border-[#7CC4A6] bg-[#E2EEE8]/60 dark:bg-[#233229]/60 font-semibold"
-                            : "border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B]"
+                            ? "border-[#2E6B57] dark:border-[#52B788] bg-[#EAF3EF] dark:bg-[#1B2E24] font-semibold"
+                            : "border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B]"
                         }`}
                       >
-                        <p className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
+                        <p className="text-xs sm:text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
                           {opt.label}
                         </p>
-                        <p className="text-[10px] text-[#6A665E] dark:text-[#A29D92]">
+                        <p className="text-xs text-[#71717A] dark:text-[#A1A1AA] mt-0.5">
                           {opt.desc}
                         </p>
                       </button>
@@ -634,9 +630,9 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                      Your State *
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                      {t.stateLabel}
                     </label>
                     <select
                       value={sellerProfile.stateCode}
@@ -646,7 +642,7 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                         setSellerProfile(updated);
                         onSaveProfile({ stateCode: code });
                       }}
-                      className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                     >
                       {STATE_LIST.map((s) => (
                         <option key={s.code} value={s.code}>
@@ -657,9 +653,9 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                   </div>
 
                   {sellerProfile.supplierMode === "regular" && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                        Your GSTIN
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                        {t.gstinLabel}
                       </label>
                       <input
                         type="text"
@@ -669,18 +665,19 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                           setSellerProfile({ ...sellerProfile, gstin: val });
                           onSaveProfile({ gstin: val });
                         }}
-                        placeholder="29ABCDE1234F1Z5"
+                        placeholder={t.gstinPlaceholder}
                         maxLength={15}
-                        className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs font-mono uppercase text-[#1D1C1A] dark:text-[#EDEAE2]"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm font-mono uppercase text-[#18181B] dark:text-[#F4F4F5]"
                       />
                     </div>
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                      Your UPI ID (For payment QR)
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5] flex items-center gap-1.5">
+                      <QrCode className="w-4 h-4 text-[#2E6B57] dark:text-[#52B788]" />
+                      <span>{t.upiIdLabel}</span>
                     </label>
                     <input
                       type="text"
@@ -690,14 +687,17 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                         setSellerProfile({ ...sellerProfile, upiId: val });
                         onSaveProfile({ upiId: val });
                       }}
-                      placeholder="e.g. name@okaxis"
-                      className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
+                      placeholder={t.upiIdPlaceholder}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                     />
+                    <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                      {t.upiIdHelper}
+                    </p>
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                      Street Address & City
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                      {t.addressLabel}
                     </label>
                     <input
                       type="text"
@@ -706,8 +706,8 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                         setSellerProfile({ ...sellerProfile, addressLine1: e.target.value });
                         onSaveProfile({ addressLine1: e.target.value });
                       }}
-                      placeholder="e.g. Indiranagar, Bengaluru"
-                      className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
+                      placeholder={t.addressPlaceholder}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                     />
                   </div>
                 </div>
@@ -716,29 +716,34 @@ export const InvoiceBuilderView: React.FC<Props> = ({
           </section>
 
           {/* 2. Bill To (Customer) Card */}
-          <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#1E1F1B] border border-[#E4DFD3] dark:border-[#2E2F2A] shadow-2xs space-y-4">
+          <section className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#18191B] border border-[#E4E4E7] dark:border-[#27272A] shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[#2E6B57] dark:text-[#7CC4A6]" />
-                <h2 className="font-semibold text-xs uppercase tracking-wider text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Bill To (Client / Customer)
-                </h2>
+                <User className="w-5 h-5 text-[#2E6B57] dark:text-[#52B788]" />
+                <div>
+                  <h2 className="font-semibold text-sm sm:text-base text-[#18181B] dark:text-[#F4F4F5]">
+                    {t.step2Customer}
+                  </h2>
+                  <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                    {t.step2CustomerHelper}
+                  </p>
+                </div>
               </div>
-              <label className="flex items-center gap-2 text-xs text-[#6A665E] dark:text-[#A29D92] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs sm:text-sm text-[#71717A] dark:text-[#A1A1AA] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isBusinessCustomer}
                   onChange={(e) => setIsBusinessCustomer(e.target.checked)}
-                  className="rounded text-[#2E6B57] focus:ring-0 w-4 h-4"
+                  className="rounded text-[#2E6B57] focus:ring-0 w-4 h-4 cursor-pointer"
                 />
-                <span>Business Customer (B2B)</span>
+                <span>{t.customerBusiness}</span>
               </label>
             </div>
 
-            {/* Quick customer pick if customers exist */}
+            {/* Quick customer pick */}
             {customers.length > 0 && !customerName && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-                <span className="text-[11px] text-[#A29D92] shrink-0">Saved:</span>
+                <span className="text-xs text-[#71717A] shrink-0">Saved:</span>
                 {customers.slice(0, 4).map((c) => (
                   <button
                     key={c.id}
@@ -752,7 +757,7 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                       setCustomerStateCode(c.stateCode);
                       setPlaceOfSupplyStateCode(c.stateCode);
                     }}
-                    className="px-2.5 py-1 rounded-full bg-[#EBE5D7]/60 dark:bg-[#252622] hover:bg-[#E2EEE8] text-[11px] text-[#1D1C1A] dark:text-[#EDEAE2] shrink-0 transition-colors"
+                    className="px-3 py-1 rounded-full bg-[#FAF8F5] dark:bg-[#202124] hover:bg-[#EAF3EF] dark:hover:bg-[#1B2E24] text-xs text-[#18181B] dark:text-[#F4F4F5] shrink-0 transition-colors border border-[#E4E4E7] dark:border-[#27272A] cursor-pointer"
                   >
                     + {c.name}
                   </button>
@@ -760,175 +765,112 @@ export const InvoiceBuilderView: React.FC<Props> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Customer / Company Name *
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                  {t.customerNameLabel}
                 </label>
                 <input
                   type="text"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. Acme Tech Solutions"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
+                  placeholder={t.customerNamePlaceholder}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5] focus:outline-none focus:ring-2 focus:ring-[#2E6B57]/30"
                 />
               </div>
 
-              {isBusinessCustomer && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                    Customer GSTIN
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                    {t.customerStateLabel}
                   </label>
-                  <input
-                    type="text"
-                    value={customerGstin}
-                    onChange={(e) => handleGstinChange(e.target.value)}
-                    placeholder="27ABCDE1234F1Z5"
-                    maxLength={15}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs font-mono uppercase text-[#1D1C1A] dark:text-[#EDEAE2]"
-                  />
-                  {gstinValidation && gstinValidation.warningMessage && (
-                    <p className="text-[10px] text-[#9A6A12] dark:text-[#D9A441]">
-                      {gstinValidation.warningMessage}
-                    </p>
-                  )}
+                  <select
+                    value={placeOfSupplyStateCode}
+                    onChange={(e) => {
+                      setPlaceOfSupplyStateCode(e.target.value);
+                      setCustomerStateCode(e.target.value);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
+                  >
+                    {STATE_LIST.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-[#2E6B57] dark:text-[#52B788] font-medium">
+                    {placeOfSupplyStateCode === sellerProfile.stateCode
+                      ? `✓ ${t.sameStateNotice}`
+                      : `✓ ${t.otherStateNotice}`}
+                  </p>
                 </div>
-              )}
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Billing Address
-                </label>
-                <input
-                  type="text"
-                  value={customerAddress}
-                  onChange={(e) => setCustomerAddress(e.target.value)}
-                  placeholder="Street, locality"
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Customer State *
-                </label>
-                <select
-                  value={customerStateCode}
-                  onChange={(e) => {
-                    const code = e.target.value;
-                    setCustomerStateCode(code);
-                    setPlaceOfSupplyStateCode(code);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                >
-                  {STATE_LIST.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                </select>
+                {isBusinessCustomer && (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                      {t.customerGstinLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={customerGstin}
+                      onChange={(e) => handleGstinChange(e.target.value)}
+                      placeholder="e.g. 29XYZAB5678C1Z2"
+                      maxLength={15}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm font-mono uppercase text-[#18181B] dark:text-[#F4F4F5]"
+                    />
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* Warnings */}
-            {isUnregisteredAbove50k && (
-              <div className="p-3 bg-[#FFF4DC] dark:bg-[#382F17] rounded-xl border border-[#9A6A12]/30 flex items-start gap-2 text-xs text-[#9A6A12] dark:text-[#D9A441]">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  This invoice is over ₹50,000 for an unregistered customer. Under GST rules, customer name, address and state are legally required.
-                </span>
-              </div>
-            )}
-
-            {posGstinMismatch && (
-              <div className="p-3 bg-[#FFF4DC] dark:bg-[#382F17] rounded-xl border border-[#9A6A12]/30 flex items-start gap-2 text-xs text-[#9A6A12] dark:text-[#D9A441]">
-                <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  Customer GSTIN is from {posGstinMismatch.gstinState} but place of supply is set to {posGstinMismatch.posState}.
-                </span>
-              </div>
-            )}
           </section>
 
           {/* 3. Line Items Card */}
-          <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#1E1F1B] border border-[#E4DFD3] dark:border-[#2E2F2A] shadow-2xs space-y-4">
+          <section className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#18191B] border border-[#E4E4E7] dark:border-[#27272A] shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-[#2E6B57] dark:text-[#7CC4A6]" />
-                <h2 className="font-semibold text-xs uppercase tracking-wider text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Line Items & Services ({lines.length})
-                </h2>
+                <FileSpreadsheet className="w-5 h-5 text-[#2E6B57] dark:text-[#52B788]" />
+                <div>
+                  <h2 className="font-semibold text-sm sm:text-base text-[#18181B] dark:text-[#F4F4F5]">
+                    {t.step3Items} ({lines.length})
+                  </h2>
+                  <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                    {t.step3ItemsHelper}
+                  </p>
+                </div>
               </div>
               {sellerProfile.supplierMode === "regular" && (
-                <label className="flex items-center gap-1.5 text-xs text-[#6A665E] dark:text-[#A29D92] cursor-pointer">
+                <label className="flex items-center gap-1.5 text-xs sm:text-sm text-[#71717A] dark:text-[#A1A1AA] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={pricesIncludeTax}
                     onChange={(e) => setPricesIncludeTax(e.target.checked)}
-                    className="rounded text-[#2E6B57] focus:ring-0 w-4 h-4"
+                    className="rounded text-[#2E6B57] focus:ring-0 w-4 h-4 cursor-pointer"
                   />
-                  <span>Prices include GST</span>
+                  <span>{lang === "hi" ? "दाम में जीएसटी शामिल है" : "Prices include GST"}</span>
                 </label>
               )}
             </div>
 
-            {/* Quick Catalog items suggestion pills */}
-            {items.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <span className="text-[11px] text-[#A29D92] shrink-0">Presets:</span>
-                {items.slice(0, 4).map((it) => (
-                  <button
-                    key={it.id}
-                    type="button"
-                    onClick={() => {
-                      setLines((prev) => [
-                        ...prev,
-                        {
-                          id: `line-${Date.now()}`,
-                          description: it.description,
-                          hsnSac: it.hsnSac || "",
-                          unit: it.unit || "NOS",
-                          quantity: "1",
-                          rateRupees: (it.defaultRatePaise / 100).toString(),
-                          discountMode: "percent",
-                          discountVal: "",
-                          gstRate: it.gstRate,
-                          taxTreatment: it.taxTreatment,
-                          isExpanded: false,
-                        },
-                      ]);
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-[#EBE5D7]/60 dark:bg-[#252622] hover:bg-[#E2EEE8] text-[11px] text-[#1D1C1A] dark:text-[#EDEAE2] shrink-0 transition-colors"
-                  >
-                    + {it.description.slice(0, 20)}...
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Line items list with mobile-first stacked cards */}
-            <div className="space-y-3">
+            {/* Line items list with clear, standard inputs */}
+            <div className="space-y-3.5">
               {lines.map((line, idx) => (
                 <div
                   key={line.id}
-                  className="p-3.5 rounded-2xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-[#F5F2EB]/50 dark:bg-[#252622]/50 space-y-3"
+                  className="p-4 rounded-2xl border border-[#E4E4E7] dark:border-[#27272A] bg-[#FAF8F5]/60 dark:bg-[#1F2023]/60 space-y-3"
                 >
-                  {/* Row 1: Description */}
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
-                      <label className="text-[11px] font-semibold text-[#6A665E] dark:text-[#A29D92]">
-                        Item #{idx + 1} Description
+                      <label className="text-xs sm:text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                        #{idx + 1} {t.itemDescriptionLabel}
                       </label>
                       {lines.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removeLine(idx)}
-                          className="text-[11px] text-[#B4432F] hover:underline flex items-center gap-1"
+                          className="text-xs text-[#EF4444] hover:underline flex items-center gap-1 cursor-pointer font-medium"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Remove</span>
+                          <span>{t.remove}</span>
                         </button>
                       )}
                     </div>
@@ -936,139 +878,68 @@ export const InvoiceBuilderView: React.FC<Props> = ({
                       type="text"
                       value={line.description}
                       onChange={(e) => updateLine(idx, { description: e.target.value })}
-                      placeholder="e.g. Full-Stack Web Development"
-                      className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
+                      placeholder={t.itemDescriptionPlaceholder}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                     />
                   </div>
 
-                  {/* Row 2: Qty, Rate, GST% */}
-                  <div className="grid grid-cols-12 gap-2 items-end">
-                    <div className={`${sellerProfile.supplierMode === "regular" ? "col-span-4" : "col-span-6"} space-y-1`}>
-                      <label className="text-[11px] font-semibold text-[#6A665E] dark:text-[#A29D92]">
-                        Qty
+                  <div className="grid grid-cols-12 gap-3 items-end">
+                    <div className="col-span-4 sm:col-span-3 space-y-1">
+                      <label className="text-xs font-semibold text-[#71717A] dark:text-[#A1A1AA]">
+                        {t.quantityLabel}
                       </label>
                       <input
                         type="number"
                         step="any"
                         min="0"
-                        inputMode="decimal"
                         value={line.quantity}
                         onChange={(e) => updateLine(idx, { quantity: e.target.value })}
-                        className="w-full px-2.5 py-2 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-center font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                       />
                     </div>
 
-                    <div className={`${sellerProfile.supplierMode === "regular" ? "col-span-5" : "col-span-6"} space-y-1`}>
-                      <label className="text-[11px] font-semibold text-[#6A665E] dark:text-[#A29D92]">
-                        Rate (₹)
+                    <div className="col-span-4 sm:col-span-4 space-y-1">
+                      <label className="text-xs font-semibold text-[#71717A] dark:text-[#A1A1AA]">
+                        {t.rateLabel}
                       </label>
                       <input
                         type="number"
-                        step="0.01"
+                        step="any"
                         min="0"
-                        inputMode="decimal"
                         value={line.rateRupees}
                         onChange={(e) => updateLine(idx, { rateRupees: e.target.value })}
                         placeholder="0.00"
-                        className="w-full px-2.5 py-2 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-right font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                       />
                     </div>
 
                     {sellerProfile.supplierMode === "regular" && (
-                      <div className="col-span-3 space-y-1">
-                        <label className="text-[11px] font-semibold text-[#6A665E] dark:text-[#A29D92]">
-                          GST%
+                      <div className="col-span-4 sm:col-span-3 space-y-1">
+                        <label className="text-xs font-semibold text-[#71717A] dark:text-[#A1A1AA]">
+                          {t.gstRateLabel}
                         </label>
                         <select
                           value={line.gstRate}
-                          onChange={(e) => updateLine(idx, { gstRate: parseFloat(e.target.value) || 0 })}
-                          className="w-full px-1.5 py-2 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
+                          onChange={(e) => updateLine(idx, { gstRate: parseFloat(e.target.value) })}
+                          className="w-full px-2.5 py-2 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                         >
-                          {STANDARD_GST_RATES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}%
-                            </option>
-                          ))}
+                          <option value="0">0%</option>
+                          <option value="5">5%</option>
+                          <option value="12">12%</option>
+                          <option value="18">18%</option>
+                          <option value="28">28%</option>
+                          <option value="40">40%</option>
                         </select>
                       </div>
                     )}
-                  </div>
 
-                  {/* Row 3: More options toggle (HSN, Unit, Discount) */}
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => updateLine(idx, { isExpanded: !line.isExpanded })}
-                      className="text-[11px] text-[#2E6B57] dark:text-[#7CC4A6] hover:underline flex items-center gap-1 font-semibold"
-                    >
-                      <span>
-                        {line.isExpanded
-                          ? "Hide options"
-                          : `More (HSN: ${line.hsnSac || "None"}, Unit: ${line.unit})`}
-                      </span>
-                      {line.isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                    </button>
-                  </div>
-
-                  {line.isExpanded && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[#E4DFD3]/60 dark:border-[#2E2F2A]/60 text-xs">
-                      <div>
-                        <label className="text-[10px] text-[#6A665E] dark:text-[#A29D92]">
-                          HSN / SAC Code
-                        </label>
-                        <input
-                          type="text"
-                          value={line.hsnSac}
-                          onChange={(e) => updateLine(idx, { hsnSac: e.target.value })}
-                          placeholder="e.g. 998314"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] text-[#6A665E] dark:text-[#A29D92]">
-                          Unit
-                        </label>
-                        <select
-                          value={line.unit}
-                          onChange={(e) => updateLine(idx, { unit: e.target.value })}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                        >
-                          {STANDARD_UNITS.map((u) => (
-                            <option key={u.code} value={u.code}>
-                              {u.code}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="text-[10px] text-[#6A665E] dark:text-[#A29D92]">
-                          Line Discount
-                        </label>
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            inputMode="decimal"
-                            value={line.discountVal}
-                            onChange={(e) => updateLine(idx, { discountVal: e.target.value })}
-                            placeholder="0"
-                            className="w-full px-2 py-1.5 rounded-lg border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-right font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
-                          />
-                          <select
-                            value={line.discountMode}
-                            onChange={(e) => updateLine(idx, { discountMode: e.target.value as DiscountMode })}
-                            className="px-2 py-1.5 rounded-lg border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                          >
-                            <option value="percent">%</option>
-                            <option value="amount">₹</option>
-                          </select>
-                        </div>
-                      </div>
+                    <div className="col-span-12 sm:col-span-2 text-right self-center pt-2 sm:pt-0">
+                      <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">{t.totalLabel}</p>
+                      <p className="font-serif font-bold text-sm sm:text-base text-[#18181B] dark:text-[#F4F4F5]">
+                        ₹{((parseFloat(line.quantity) || 0) * (parseFloat(line.rateRupees) || 0)).toLocaleString("en-IN")}
+                      </p>
                     </div>
-                  )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1076,147 +947,59 @@ export const InvoiceBuilderView: React.FC<Props> = ({
             <button
               type="button"
               onClick={addLine}
-              className="w-full py-3 rounded-xl border border-dashed border-[#2E6B57] dark:border-[#7CC4A6] text-[#2E6B57] dark:text-[#7CC4A6] hover:bg-[#E2EEE8]/30 dark:hover:bg-[#233229]/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2.5 rounded-xl border border-dashed border-[#2E6B57]/40 dark:border-[#52B788]/40 hover:bg-[#EAF3EF]/50 dark:hover:bg-[#1B2E24]/50 text-[#2E6B57] dark:text-[#52B788] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Another Item</span>
+              <span>{t.addItemBtn}</span>
             </button>
           </section>
 
-          {/* 4. Details & Place of Supply */}
-          <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#1E1F1B] border border-[#E4DFD3] dark:border-[#2E2F2A] shadow-2xs space-y-4">
-            <h2 className="font-semibold text-xs uppercase tracking-wider text-[#1D1C1A] dark:text-[#EDEAE2]">
-              Invoice Dates & Terms
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Invoice Date
-                </label>
-                <input
-                  type="date"
-                  value={issueDate}
-                  onChange={(e) => setIssueDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Payment Terms
-                </label>
-                <select
-                  value={paymentTerms}
-                  onChange={(e) => setPaymentTerms(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                >
-                  <option value="Due on receipt">Due on receipt</option>
-                  <option value="Net 7">Net 7 Days</option>
-                  <option value="Net 15">Net 15 Days</option>
-                  <option value="Net 30">Net 30 Days</option>
-                  <option value="50% Advance">50% Advance</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Due Date
-                </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                />
-              </div>
-            </div>
-
-            {sellerProfile.supplierMode === "regular" && (
-              <div className="space-y-1 pt-2 border-t border-[#E4DFD3]/60 dark:border-[#2E2F2A]/60">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1">
-                  <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                    Place of Supply (State)
-                  </label>
-                  <span className="text-[11px] text-[#2E6B57] dark:text-[#7CC4A6] font-medium">
-                    {computed.plainLanguageExplanation}
-                  </span>
-                </div>
-                <select
-                  value={placeOfSupplyStateCode}
-                  onChange={(e) => setPlaceOfSupplyStateCode(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                >
-                  {STATE_LIST.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </section>
-
-          {/* 5. Advance, Discounts & Notes */}
-          <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#1E1F1B] border border-[#E4DFD3] dark:border-[#2E2F2A] shadow-2xs space-y-4">
-            <h2 className="font-semibold text-xs uppercase tracking-wider text-[#1D1C1A] dark:text-[#EDEAE2]">
-              Advance Received & Discounts
+          {/* 4. Payment Notes & Advance */}
+          <section className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#18191B] border border-[#E4E4E7] dark:border-[#27272A] shadow-2xs space-y-4">
+            <h2 className="font-semibold text-sm sm:text-base text-[#18181B] dark:text-[#F4F4F5]">
+              {lang === "hi" ? "एडवांस व भुगतान निर्देश" : "Advance Paid & Payment Notes"}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Advance Already Received (₹)
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                  {t.advanceReceivedLabel}
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
-                  inputMode="decimal"
                   value={advanceReceivedRupees}
                   onChange={(e) => setAdvanceReceivedRupees(e.target.value)}
                   placeholder="0.00"
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                  Overall Invoice Discount
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                  {lang === "hi" ? "भुगतान की शर्तें" : "Payment Terms"}
                 </label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    inputMode="decimal"
-                    value={invoiceDiscountVal}
-                    onChange={(e) => setInvoiceDiscountVal(e.target.value)}
-                    placeholder="0"
-                    className="w-full px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs font-mono text-[#1D1C1A] dark:text-[#EDEAE2]"
-                  />
-                  <select
-                    value={invoiceDiscountMode}
-                    onChange={(e) => setInvoiceDiscountMode(e.target.value as DiscountMode)}
-                    className="px-3 py-2.5 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
-                  >
-                    <option value="amount">₹ Off</option>
-                    <option value="percent">% Off</option>
-                  </select>
-                </div>
+                <input
+                  type="text"
+                  value={paymentTerms}
+                  onChange={(e) => setPaymentTerms(e.target.value)}
+                  placeholder="Due on receipt"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
+                />
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#1D1C1A] dark:text-[#EDEAE2]">
-                Payment Instructions / Notes
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                {lang === "hi" ? "बिल पर संदेश / निर्देश" : "Notes / Instructions on Bill"}
               </label>
               <textarea
                 rows={2}
                 value={additionalNotes}
                 onChange={(e) => setAdditionalNotes(e.target.value)}
-                placeholder="e.g. Please scan the UPI QR code to complete payment."
-                className="w-full px-3 py-2 rounded-xl border border-[#E4DFD3] dark:border-[#2E2F2A] bg-white dark:bg-[#1E1F1B] text-xs text-[#1D1C1A] dark:text-[#EDEAE2]"
+                placeholder={lang === "hi" ? "कृपया तुरंत UPI QR कोड स्कैन करके भुगतान करें।" : "Please scan the UPI QR code to pay directly."}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] text-sm text-[#18181B] dark:text-[#F4F4F5]"
               />
             </div>
           </section>
@@ -1229,15 +1012,15 @@ export const InvoiceBuilderView: React.FC<Props> = ({
           }`}
         >
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-[#6A665E] dark:text-[#A29D92] uppercase tracking-wider">
-              Live A4 Invoice Preview
+            <span className="text-xs sm:text-sm font-bold text-[#71717A] dark:text-[#A1A1AA] uppercase tracking-wider">
+              {t.livePreviewTitle}
             </span>
-            <span className="text-[11px] text-[#2E6B57] dark:text-[#7CC4A6] font-semibold">
-              Updates in real time
+            <span className="text-xs text-[#2E6B57] dark:text-[#52B788] font-semibold">
+              {lang === "hi" ? "तुरंत अपडेट" : "Real-time updates"}
             </span>
           </div>
 
-          <div className="bg-[#EBE5D7]/50 dark:bg-[#252622]/50 p-2 sm:p-4 rounded-3xl border border-[#E4DFD3] dark:border-[#2E2F2A] overflow-hidden max-h-[calc(100vh-140px)] overflow-y-auto">
+          <div className="bg-[#F4EFE6]/50 dark:bg-[#18191B]/50 p-2 sm:p-4 rounded-3xl border border-[#E4E4E7] dark:border-[#27272A] overflow-hidden max-h-[calc(100vh-140px)] overflow-y-auto">
             <div className="transform scale-[0.85] sm:scale-[0.9] lg:scale-[0.78] origin-top">
               <InvoiceA4Preview
                 invoice={currentInvoiceDraft}
@@ -1250,38 +1033,38 @@ export const InvoiceBuilderView: React.FC<Props> = ({
       </div>
 
       {/* Sticky Bottom Actions Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#18191B]/95 backdrop-blur-md border-t border-[#E4E4E7] dark:border-[#27272A] px-3 sm:px-6 py-2.5 shadow-lg">
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#18191B]/95 backdrop-blur-md border-t border-[#E4E4E7] dark:border-[#27272A] px-3 sm:px-6 py-3 shadow-lg">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
           <div>
-            <p className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Grand Total:{" "}
-              <span className="font-serif text-sm sm:text-base font-semibold text-[#18181B] dark:text-[#F4F4F5] ml-1">
+            <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+              {t.totalPayableLabel}:{" "}
+              <span className="font-serif text-base sm:text-lg font-bold text-[#18181B] dark:text-[#F4F4F5] ml-1">
                 {formatPaise(computed.totals.grandTotalPaise, true)}
               </span>
             </p>
             {computed.totals.balanceDuePaise !== computed.totals.grandTotalPaise && (
-              <p className="text-[10px] text-[#D97706] dark:text-[#FBBF24] font-mono">
-                Due: {formatPaise(computed.totals.balanceDuePaise, true)}
+              <p className="text-xs text-[#D97706] dark:text-[#FBBF24] font-medium">
+                {t.balanceDueLabel}: {formatPaise(computed.totals.balanceDuePaise, true)}
               </p>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileTab(mobileTab === "form" ? "preview" : "form")}
-              className="lg:hidden px-3 py-1.5 rounded-full border border-[#E4E4E7] dark:border-[#27272A] text-xs font-medium text-[#18181B] dark:text-[#F4F4F5] hover:bg-[#F4EFE6] dark:hover:bg-[#27272A] cursor-pointer"
+              className="lg:hidden px-3.5 py-2 rounded-full border border-[#E4E4E7] dark:border-[#27272A] text-xs sm:text-sm font-medium text-[#18181B] dark:text-[#F4F4F5] hover:bg-[#FAF8F5] dark:hover:bg-[#27272A] cursor-pointer"
             >
-              {mobileTab === "form" ? "Preview" : "Edit Form"}
+              {mobileTab === "form" ? t.previewBill : (lang === "hi" ? "फॉर्म भरें" : "Edit Form")}
             </button>
 
             <button
               type="button"
               onClick={() => onFinalize(currentInvoiceDraft)}
-              className="px-4 sm:px-5 py-2 rounded-full bg-[#2E6B57] hover:bg-[#245746] dark:bg-[#52B788] dark:hover:bg-[#409c73] text-white dark:text-[#0F1011] font-medium text-xs shadow-2xs hover:shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-5 sm:px-6 py-2.5 rounded-full bg-[#2E6B57] hover:bg-[#245746] dark:bg-[#52B788] dark:hover:bg-[#409c73] text-white dark:text-[#0F1011] font-semibold text-xs sm:text-sm shadow-2xs hover:shadow-xs flex items-center gap-2 cursor-pointer transition-all"
             >
-              <span>Issue & Download</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span>{t.previewAndIssue}</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>

@@ -98,7 +98,7 @@ export const Footer: React.FC<Props> = ({ onOpenSeoTopic }) => {
               onClick={() => setShowStateCodesModal(true)}
               className="px-3 py-1.5 rounded-lg border border-[#E4E4E7] dark:border-[#27272A] bg-white dark:bg-[#18191B] hover:border-[#2E6B57] dark:hover:border-[#52B788] text-xs sm:text-sm font-medium text-[#18181B] dark:text-[#F4F4F5] transition-colors cursor-pointer"
             >
-              🇮🇳 All 37 GST State Codes
+              All 37 GST State Codes
             </button>
             <button
               onClick={() => onOpenSeoTopic?.("gst-rates-slabs")}

@@ -16,21 +16,25 @@ import { downloadInvoicePdf, shareInvoicePdf } from "../../lib/pdf/generatePdf";
 import { buildUpiPayUrl, generateUpiQrDataUrl } from "../../lib/upi";
 import { InvoiceA4Preview } from "../invoice/InvoiceA4Preview";
 import { APP_NAME } from "../../config/app";
+import { type Language, translations } from "../../lib/i18n";
 
 interface Props {
   invoice: InvoiceRecord;
   onBackToInvoices: () => void;
   onCreateAnother: () => void;
+  lang?: Language;
 }
 
 export const FinalizeModal: React.FC<Props> = ({
   invoice,
   onBackToInvoices,
   onCreateAnother,
+  lang = "en",
 }) => {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  const [copiedLink, setCopiedLink] = useState(false);
+
+  const t = translations[lang];
 
   const computed = calculateInvoice({
     supplierMode: invoice.sellerSnapshot.supplierMode,
@@ -49,7 +53,7 @@ export const FinalizeModal: React.FC<Props> = ({
       particleCount: 80,
       spread: 60,
       origin: { y: 0.7 },
-      colors: ["#2E6B57", "#7CC4A6", "#EBE5D7", "#D9A441"],
+      colors: ["#2E6B57", "#52B788", "#FAF8F5", "#FBBF24"],
     });
 
     // Generate QR
@@ -100,71 +104,73 @@ export const FinalizeModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto py-8 px-4 sm:px-6 space-y-8">
+    <div className="max-w-4xl mx-auto py-6 sm:py-8 px-4 sm:px-6 space-y-6">
       {/* Success banner */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-[#1E1F1B] border border-[#E4DFD3] dark:border-[#2E2F2A] shadow-sm text-center space-y-3">
-        <div className="w-12 h-12 rounded-full bg-[#E2EEE8] dark:bg-[#233229] text-[#2E6B57] dark:text-[#7CC4A6] flex items-center justify-center mx-auto">
-          <CheckCircle2 className="w-6 h-6" />
+      <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#18191B] border border-[#E4E4E7] dark:border-[#27272A] shadow-sm text-center space-y-4">
+        <div className="w-14 h-14 rounded-full bg-[#EAF3EF] dark:bg-[#1B2E24] text-[#2E6B57] dark:text-[#52B788] flex items-center justify-center mx-auto shadow-2xs">
+          <CheckCircle2 className="w-7 h-7" />
         </div>
 
-        <div className="space-y-1">
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1D1C1A] dark:text-[#EDEAE2]">
-            Invoice {invoice.number} is ready!
+        <div className="space-y-1.5">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
+            {lang === "hi"
+              ? `बिल ${invoice.number || ""} तैयार है!`
+              : `Invoice ${invoice.number || ""} is ready!`}
           </h1>
-          <p className="text-xs text-[#6A665E] dark:text-[#A29D92]">
-            Statutory numbering has been permanently assigned and stored on your device.
+          <p className="text-sm text-[#71717A] dark:text-[#A1A1AA]">
+            {t.invoiceIssuedSuccess}
           </p>
         </div>
 
-        {/* Primary Action Buttons */}
+        {/* Primary Action Buttons - Standard accessible sizing */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             onClick={handleDownload}
             disabled={isGeneratingPdf}
-            className="px-6 py-3 rounded-full bg-[#2E6B57] hover:bg-[#255746] dark:bg-[#7CC4A6] text-white dark:text-[#151613] font-semibold text-xs shadow-2xs hover:shadow transition-all flex items-center gap-2"
+            className="px-6 py-3 rounded-full bg-[#2E6B57] hover:bg-[#245746] dark:bg-[#52B788] dark:hover:bg-[#409c73] text-white dark:text-[#0F1011] font-semibold text-sm shadow-2xs hover:shadow transition-all flex items-center gap-2 cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>{isGeneratingPdf ? "Generating PDF..." : "Download PDF"}</span>
+            <span>{isGeneratingPdf ? "Generating PDF..." : t.downloadPdf}</span>
           </button>
 
           <button
             onClick={handleShare}
             disabled={isGeneratingPdf}
-            className="px-5 py-3 rounded-full bg-[#EBE5D7] dark:bg-[#252622] hover:bg-[#E4DFD3] dark:hover:bg-[#2E2F2A] text-[#1D1C1A] dark:text-[#EDEAE2] font-semibold text-xs transition-all flex items-center gap-2"
+            className="px-5 py-3 rounded-full bg-white dark:bg-[#27272A] hover:bg-[#FAF8F5] dark:hover:bg-[#323338] border border-[#E4E4E7] dark:border-[#27272A] text-[#18181B] dark:text-[#F4F4F5] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
           >
             <Share2 className="w-4 h-4" />
-            <span>Share Sheet</span>
+            <span>{t.shareWhatsApp}</span>
           </button>
 
           <button
             onClick={handlePrint}
-            className="px-4 py-3 rounded-full border border-[#E4DFD3] dark:border-[#2E2F2A] text-[#1D1C1A] dark:text-[#EDEAE2] font-medium text-xs hover:bg-[#F5F2EB] dark:hover:bg-[#2E2F2A] transition-all flex items-center gap-1.5"
+            className="px-5 py-3 rounded-full border border-[#E4E4E7] dark:border-[#27272A] text-[#18181B] dark:text-[#F4F4F5] font-medium text-sm hover:bg-[#FAF8F5] dark:hover:bg-[#27272A] transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>Print</span>
+            <span>{t.print}</span>
           </button>
         </div>
 
-        <div className="pt-3 flex items-center justify-center gap-4 text-xs">
+        <div className="pt-3 flex items-center justify-center gap-4 text-sm">
           <button
             onClick={onCreateAnother}
-            className="text-[#2E6B57] dark:text-[#7CC4A6] font-semibold hover:underline flex items-center gap-1"
+            className="text-[#2E6B57] dark:text-[#52B788] font-semibold hover:underline flex items-center gap-1 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create another invoice</span>
+            <Plus className="w-4 h-4" />
+            <span>{t.createAnotherInvoice}</span>
           </button>
-          <span className="text-[#A29D92]">•</span>
+          <span className="text-[#A1A1AA]">•</span>
           <button
             onClick={onBackToInvoices}
-            className="text-[#6A665E] dark:text-[#A29D92] hover:text-[#1D1C1A] dark:hover:text-[#EDEAE2]"
+            className="text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-[#F4F4F5] cursor-pointer"
           >
-            Back to invoices list
+            {t.backToInvoiceList}
           </button>
         </div>
       </div>
 
       {/* Rendered A4 Document for preview and PDF export */}
-      <div className="bg-[#EBE5D7]/50 dark:bg-[#252622]/50 p-4 sm:p-8 rounded-3xl border border-[#E4DFD3] dark:border-[#2E2F2A] overflow-hidden flex justify-center">
+      <div className="bg-[#F4EFE6]/50 dark:bg-[#18191B]/50 p-4 sm:p-8 rounded-3xl border border-[#E4E4E7] dark:border-[#27272A] overflow-hidden flex justify-center">
         <div className="w-full max-w-[794px]">
           <InvoiceA4Preview
             invoice={invoice}
