@@ -3,39 +3,40 @@ import App from "./App.tsx";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import "./index.css";
 
+// Clear stale-asset recovery flag once the bundle boots successfully
+try {
+  sessionStorage.removeItem("invoicely_asset_recovery_v1");
+} catch {
+  // ignore
+}
+
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
     <App />
   </ErrorBoundary>
 );
 
-// Register Service Worker for offline PWA capabilities with auto-update
-if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+// Proactively unregister any legacy Service Workers and clear stale Cache Storage
+// so redeployments always serve fresh HTML and hashed Vite assets cleanly.
+// (User invoices/customers/settings are stored in IndexedDB and remain untouched.)
+if (typeof window !== "undefined") {
   window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then((registration) => {
-        // When a new service worker is waiting, activate immediately
-        if (registration.waiting) {
-          registration.waiting.postMessage({ type: "SKIP_WAITING" });
-        }
-        registration.addEventListener("updatefound", () => {
-          const installingWorker = registration.installing;
-          if (installingWorker) {
-            installingWorker.addEventListener("statechange", () => {
-              if (
-                installingWorker.state === "installed" &&
-                navigator.serviceWorker.controller
-              ) {
-                // New content is available, prompt or refresh
-                console.log("New version of Invoicely available.");
-              }
-            });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => {
+          for (const registration of registrations) {
+            registration.unregister().catch(() => {});
           }
-        });
-      })
-      .catch((err) => {
-        console.warn("ServiceWorker registration note:", err);
-      });
+        })
+        .catch(() => {});
+    }
+
+    if ("caches" in window) {
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .catch(() => {});
+    }
   });
 }

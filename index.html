@@ -20,6 +20,39 @@
       })();
     </script>
 
+    <!-- One-shot recovery if stale cached HTML references deleted hashed JS/CSS assets -->
+    <script>
+      (function() {
+        var RELOAD_KEY = 'invoicely_asset_recovery_v1';
+        window.addEventListener('error', function(e) {
+          var target = e && e.target;
+          if (!target) return;
+          var src = target.src || target.href || '';
+          if (src.indexOf('/assets/') === -1) return;
+          try {
+            if (sessionStorage.getItem(RELOAD_KEY)) return;
+            sessionStorage.setItem(RELOAD_KEY, '1');
+            var tasks = [];
+            if ('caches' in window) {
+              tasks.push(caches.keys().then(function(keys) {
+                return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+              }));
+            }
+            if ('serviceWorker' in navigator) {
+              tasks.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+                return Promise.all(regs.map(function(r) { return r.unregister().catch(function() {}); }));
+              }));
+            }
+            Promise.all(tasks).finally(function() {
+              window.location.reload();
+            });
+          } catch (err) {
+            window.location.reload();
+          }
+        }, true);
+      })();
+    </script>
+
     <!-- Primary Search Engine Optimization (SEO) -->
     <title>GST Invoice Generator with UPI QR Code | Free Online Bill Maker India</title>
     <meta
@@ -65,6 +98,8 @@
     <!-- Mobile, PWA & Theming -->
     <meta name="theme-color" content="#2E6B57" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0F1011" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="shortcut icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
 
@@ -84,7 +119,7 @@
         "@type": "WebApplication",
         "name": "Invoicely - GST Invoice Generator",
         "alternateName": ["GST Invoice Generator with UPI QR Code", "Free Indian GST Bill Maker"],
-        "url": "https://invoicely.app/",
+        "url": "https://invoicely.kumarharsh.in/",
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "All",
         "browserRequirements": "Requires JavaScript. Requires HTML5.",

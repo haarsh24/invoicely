@@ -1,85 +1,52 @@
 /**
- * Service Worker for Offline PWA Support
- * Safe Network-First navigation strategy to guarantee newly deployed builds
- * are always served immediately without getting stuck in stale cache.
+ * Cleanup Service Worker
+ * Replaces legacy cache-first Service Workers (e.g. invoicely-offline-v1) that pinned stale
+ * index.html and caused 404 errors for hashed Vite JS/CSS bundles after redeployments.
+ *
+ * On activation, this worker deletes all caches, unregisters itself, and reloads open tabs
+ * so browsers immediately fetch the fresh deployment directly from the network.
  */
 
-const CACHE_NAME = "invoicely-cache-v2";
-const STATIC_ASSETS = [
-  "/manifest.json",
-  "/icon-192.png",
-  "/icon-512.png",
-];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn("Failed to precache static assets:", err);
-      });
-    })
-  );
-  // Force active immediately
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            console.log("Removing obsolete cache:", key);
-            return caches.delete(key);
+    (async () => {
+      try {
+        const cacheKeys = await caches.keys();
+        await Promise.all(cacheKeys.map((key) => caches.delete(key)));
+      } catch {
+        // Ignore cache cleanup errors
+      }
+
+      try {
+        await self.clients.claim();
+      } catch {
+        // Ignore claim errors
+      }
+
+      try {
+        await self.registration.unregister();
+      } catch {
+        // Ignore unregister errors
+      }
+
+      try {
+        const windowClients = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        for (const client of windowClients) {
+          if ("navigate" in client) {
+            client.navigate(client.url).catch(() => {});
           }
-        })
-      );
-    })
-  );
-  self.clients.claim();
-});
-
-self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-
-  const url = new URL(event.request.url);
-
-  // Network-First for HTML navigation so new deployments load fresh bundles immediately
-  if (event.request.mode === "navigate" || event.request.headers.get("accept")?.includes("text/html")) {
-    event.respondWith(
-      fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          // Fallback to cached index.html only if completely offline
-          return caches.match("/index.html").then((cached) => {
-            return cached || caches.match("/");
-          });
-        })
-    );
-    return;
-  }
-
-  // Stale-While-Revalidate for other static assets
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && url.origin === self.location.origin) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
-          }
-          return networkResponse;
-        })
-        .catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
-    })
+        }
+      } catch {
+        // Ignore navigation errors
+      }
+    })()
   );
 });
 
